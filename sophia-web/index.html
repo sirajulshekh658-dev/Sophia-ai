@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#171a2d" />
+    <meta name="description" content="SOPHIA — আপনার ব্যক্তিগত অফলাইন অ্যাসিস্ট্যান্ট" />
+    <title>SOPHIA</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <div>
+            <strong>SOPHIA</strong>
+            <small>PERSONAL AI</small>
+          </div>
+        </div>
+
+        <button class="new-chat" id="newChat"><span>＋</span> নতুন কথোপকথন</button>
+
+        <nav class="nav" aria-label="মূল নেভিগেশন">
+          <button class="nav-item active" data-view="chat">
+            <span class="nav-icon">◉</span><span>চ্যাট</span>
+          </button>
+          <button class="nav-item" data-view="tasks">
+            <span class="nav-icon">✓</span><span>কাজের তালিকা</span>
+            <span class="nav-count" id="taskCount">0</span>
+          </button>
+          <button class="nav-item" data-view="memory">
+            <span class="nav-icon">◇</span><span>মেমরি</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <button class="nav-item" id="settingsButton">
+            <span class="nav-icon">⚙</span><span>সেটিংস</span>
+          </button>
+          <div class="profile">
+            <div class="avatar">S</div>
+            <div class="profile-copy"><strong id="profileName">ব্যবহারকারী</strong><small>লোকাল অ্যাকাউন্ট</small></div>
+          </div>
+        </div>
+      </aside>
+
+      <section class="workspace">
+        <header class="topbar">
+          <button class="icon-button menu-button" id="menuButton" aria-label="মেনু">☰</button>
+          <div class="status">
+            <span class="status-dot"></span>
+            <span id="statusText">সফিয়া অনলাইনে আছে</span>
+          </div>
+          <button class="icon-button" id="voiceHeader" aria-label="ভয়েস চালু করুন">♬</button>
+        </header>
+
+        <div class="view active" id="chatView">
+          <section class="chat-scroll" id="chatScroll" aria-live="polite">
+            <div class="welcome" id="welcome">
+              <div class="sophia-orb"><span></span></div>
+              <h1>হ্যালো, আমি SOPHIA</h1>
+              <p>আপনার ব্যক্তিগত AI সহায়ক। আমি কথা মনে রাখতে পারি, কাজ সাজাতে পারি এবং আপনার দিনটি সহজ করতে সাহায্য করতে পারি।</p>
+              <div class="quick-actions" id="quickActions">
+                <button data-prompt="আজকের কাজের তালিকা তৈরি করো">আজকের কাজ</button>
+                <button data-prompt="কিছু জরুরি মনে করিয়ে দাও">মনে করিয়ে দাও</button>
+                <button data-prompt="আমাকে motivate করো">Motivation দাও</button>
+                <button data-prompt="সময় বলো">সময় বলো</button>
+              </div>
+            </div>
+            <div class="messages" id="messages"></div>
+          </section>
+          <form class="composer" id="composer">
+            <button type="button" class="composer-icon" id="micButton" aria-label="মাইক্রোফোন">◉</button>
+            <textarea id="messageInput" rows="1" placeholder="SOPHIA কে কিছু বলুন..." aria-label="বার্তা"></textarea>
+            <button type="submit" class="send-button" aria-label="পাঠান">➤</button>
+          </form>
+        </div>
+
+        <div class="view" id="tasksView">
+          <section class="panel">
+            <div class="panel-heading"><div><small>ব্যক্তিগত পরিকল্পনা</small><h2>কাজের তালিকা</h2></div></div>
+            <form class="task-form" id="taskForm">
+              <input id="taskInput" type="text" placeholder="নতুন কাজ লিখুন..." />
+              <button type="submit">যোগ করুন</button>
+            </form>
+            <div class="task-list" id="taskList"></div>
+          </section>
+        </div>
+
+        <div class="view" id="memoryView">
+          <section class="panel">
+            <div class="panel-heading"><div><small>শুধুমাত্র আপনার ডিভাইসে</small><h2>মেমরি</h2></div></div>
+            <form class="memory-form" id="memoryForm">
+              <input id="memoryInput" type="text" placeholder="যেমন: আমার জন্মদিন ২২ ফেব্রুয়ারি" />
+              <button type="submit">সংরক্ষণ</button>
+            </form>
+            <div class="memory-list" id="memoryList"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="settingsDialog">
+      <form method="dialog" class="settings-card">
+        <div class="dialog-heading"><h2>সেটিংস</h2><button value="close" aria-label="বন্ধ">×</button></div>
+        <label>আপনার নাম
+          <input id="nameInput" type="text" placeholder="নাম লিখুন" />
+        </label>
+        <label class="toggle-row">
+          <span>কথা বলে উত্তর দিন</span>
+          <input id="voiceToggle" type="checkbox" />
+        </label>
+        <button class="save-settings" id="saveSettings" value="save">সংরক্ষণ করুন</button>
+      </form>
+    </dialog>
+
+    <div class="install-banner" id="installBanner" hidden>
+      <span>SOPHIA অ্যাপ হিসেবে যোগ করুন</span>
+      <button id="installButton">ইনস্টল</button>
+      <button id="dismissInstall" aria-label="বন্ধ">×</button>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

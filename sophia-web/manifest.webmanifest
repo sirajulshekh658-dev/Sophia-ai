@@ -1,0 +1,18 @@
+{
+  "name": "SOPHIA Personal Assistant",
+  "short_name": "SOPHIA",
+  "description": "আপনার ব্যক্তিগত অফলাইন AI সহায়ক",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#10121f",
+  "theme_color": "#171a2d",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
