@@ -41,6 +41,16 @@ describe("SOPHIA backend", () => {
     assert.equal(backendSource.status, 404);
   });
 
+  it("reports server and AI configuration status without exposing secrets", async () => {
+    const response = await fetch(`${origin}/api/status`);
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.server, "online");
+    assert.equal(result.aiConfigured, false);
+    assert.equal(result.model, "gpt-4o-mini");
+    assert.doesNotMatch(JSON.stringify(result), /OPENAI_API_KEY/);
+  });
+
   it("answers date and time in the requested time zone without an AI key", async () => {
     const response = await fetch(`${origin}/api/time?timeZone=Asia%2FDhaka&locale=bn`);
     const result = await response.json();
