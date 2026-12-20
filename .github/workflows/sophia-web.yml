@@ -1,0 +1,31 @@
+name: Check Sophia Web App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sophia-web/**"
+      - ".github/workflows/sophia-web.yml"
+  pull_request:
+    paths:
+      - "sophia-web/**"
+      - ".github/workflows/sophia-web.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sophia-web
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check JavaScript syntax
+        run: npm run check
+      - name: Run backend tests
+        run: npm test
