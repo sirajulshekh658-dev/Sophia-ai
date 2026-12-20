@@ -148,6 +148,18 @@ export function createServer({
     const requestUrl = new URL(request.url, "http://localhost");
     const currentTime = now();
 
+    if (requestUrl.pathname === "/api/status") {
+      if (request.method !== "GET") {
+        response.setHeader("Allow", "GET");
+        return jsonResponse(response, 405, {error: {code: "method_not_allowed", message: "Use GET."}});
+      }
+      return jsonResponse(response, 200, {
+        server: "online",
+        aiConfigured: Boolean(env.OPENAI_API_KEY),
+        model: env.OPENAI_MODEL || "gpt-4o-mini"
+      });
+    }
+
     if (requestUrl.pathname === "/api/time") {
       if (request.method !== "GET") {
         response.setHeader("Allow", "GET");
