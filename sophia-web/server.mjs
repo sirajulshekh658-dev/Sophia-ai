@@ -155,8 +155,9 @@ export function createServer({
       }
       return jsonResponse(response, 200, {
         server: "online",
-        aiConfigured: Boolean(env.OPENAI_API_KEY),
-        model: env.OPENAI_MODEL || "gpt-4o-mini"
+        aiConfigured: Boolean(env.GROQ_API_KEY || env.OPENAI_API_KEY),
+        provider: env.GROQ_API_KEY ? "groq" : "openai",
+        model: env.GROQ_API_KEY ? (env.GROQ_MODEL || "openai/gpt-oss-20b") : (env.OPENAI_MODEL || "gpt-4o-mini")
       });
     }
 
@@ -195,7 +196,10 @@ export function createServer({
           error: {code: "rate_limited", message: "Too many requests. Please wait a minute and try again."}
         });
       }
-      if (!env.OPENAI_API_KEY) {
+      const providerKey = env.GROQ_API_KEY || env.OPENAI_API_KEY;
+      const providerBaseUrl = env.GROQ_API_KEY ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1";
+      const providerModel = env.GROQ_API_KEY ? (env.GROQ_MODEL || "openai/gpt-oss-20b") : (env.OPENAI_MODEL || "gpt-4o-mini");
+      if (!providerKey) {
         return jsonResponse(response, 503, {
           error: {
             code: "ai_not_configured",
@@ -223,14 +227,14 @@ export function createServer({
       }
 
       try {
-        const upstream = await fetchImpl("https://api.openai.com/v1/chat/completions", {
+        const upstream = await fetchImpl(`${providerBaseUrl}/chat/completions`, {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${env.OPENAI_API_KEY}`,
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
-            model: env.OPENAI_MODEL || "gpt-4o-mini",
+            model: providerModel,
             messages: [
               {role: "system", content: makeSystemPrompt(body, currentTime)},
               ...body.messages
