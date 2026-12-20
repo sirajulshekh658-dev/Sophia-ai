@@ -35,6 +35,67 @@ jobs:
           mkdir project
           unzip -q SophiaAI_Mobile_Cloud_Build.zip -d project
 
+      - name: Connect Android app to Sophia AI server
+        working-directory: project
+        run: |
+          mkdir -p app/src/main/java/com/sophiaai/assistant
+          cat > app/src/main/java/com/sophiaai/assistant/MainActivity.kt <<'EOF'
+          package com.sophiaai.assistant
+
+          import android.app.Activity
+          import android.os.Bundle
+          import android.webkit.WebChromeClient
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.view.ViewGroup
+
+          class MainActivity : Activity() {
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              val webView = WebView(this)
+              webView.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+              )
+              webView.settings.javaScriptEnabled = true
+              webView.settings.domStorageEnabled = true
+              webView.webViewClient = WebViewClient()
+              webView.webChromeClient = WebChromeClient()
+              setContentView(webView)
+              if (savedInstanceState == null) {
+                webView.loadUrl("https://sophia-ai-2key.onrender.com/")
+              } else {
+                webView.restoreState(savedInstanceState)
+              }
+            }
+
+            override fun onSaveInstanceState(outState: Bundle) {
+              (window.decorView.findViewById(android.R.id.content) as? ViewGroup)
+                ?.getChildAt(0)?.let { (it as? WebView)?.saveState(outState) }
+              super.onSaveInstanceState(outState)
+            }
+
+            override fun onBackPressed() {
+              val webView = (window.decorView.findViewById(android.R.id.content) as? ViewGroup)
+                ?.getChildAt(0) as? WebView
+              if (webView?.canGoBack() == true) webView.goBack() else super.onBackPressed()
+            }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <application android:allowBackup="false" android:label="Sophia AI" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
+              <activity android:name="com.sophiaai.assistant.MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
       - name: Align Kotlin and Java JVM targets
         working-directory: project
         run: |
