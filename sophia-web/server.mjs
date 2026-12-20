@@ -241,9 +241,21 @@ export function createServer({
           signal: AbortSignal.timeout(30_000)
         });
         if (!upstream.ok) {
-          console.error(`AI provider returned HTTP ${upstream.status}.`);
+          let providerMessage = "The AI provider rejected the request.";
+          try {
+            const providerError = await upstream.json();
+            providerMessage = providerError?.error?.message || providerMessage;
+          } catch {}
+          console.error(`AI provider returned HTTP ${upstream.status}: ${providerMessage}`);
+          const publicHint = upstream.status === 401
+            ? "API key is invalid or revoked. Check OPENAI_API_KEY in Render."
+            : upstream.status === 429
+              ? "OpenAI quota or billing limit reached. Check API billing and usage limits."
+              : upstream.status === 403
+                ? "The API project or key does not have permission to use this model."
+                : "OpenAI rejected the request. Check Render logs for the provider message.";
           return jsonResponse(response, 503, {
-            error: {code: "ai_unavailable", message: "The AI provider is temporarily unavailable."}
+            error: {code: "ai_unavailable", message: publicHint, providerStatus: upstream.status}
           });
         }
         const result = await upstream.json();
