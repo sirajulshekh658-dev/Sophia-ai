@@ -312,6 +312,29 @@ $("#dismissInstall").addEventListener("click", () => {
   $("#installBanner").hidden = true;
 });
 
+async function refreshServiceStatus() {
+  const statusText = $("#statusText");
+  const dot = document.querySelector(".status-dot");
+  try {
+    const response = await fetch("./api/status", {cache: "no-store"});
+    if (!response.ok) throw new Error("Status unavailable");
+    const status = await response.json();
+    if (status.aiConfigured) {
+      statusText.textContent = "সোফিয়া প্রস্তুত";
+      dot.style.background = "#65d3aa";
+      dot.style.boxShadow = "0 0 8px #65d3aa";
+    } else {
+      statusText.textContent = "AI সংযোগের জন্য API Key প্রয়োজন";
+      dot.style.background = "#e5a84b";
+      dot.style.boxShadow = "0 0 8px #e5a84b";
+    }
+  } catch {
+    statusText.textContent = "সার্ভারের অবস্থা জানা যাচ্ছে না";
+    dot.style.background = "#e56b6b";
+    dot.style.boxShadow = "0 0 8px #e56b6b";
+  }
+}
+
 renderHistory();
 renderTasks();
 renderMemory();
