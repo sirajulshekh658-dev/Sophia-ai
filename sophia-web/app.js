@@ -120,7 +120,7 @@ async function sendMessage(text) {
     const message = error.code === "ai_not_configured"
       ? "AI এখনো সেট আপ করা হয়নি। সার্ভারে OPENAI_API_KEY যোগ করে অ্যাপটি পুনরায় চালু করুন।"
       : error.code === "ai_unavailable"
-        ? "এই মুহূর্তে AI সেবায় সংযোগ করা যাচ্ছে না। ইন্টারনেট বা API key পরীক্ষা করে আবার চেষ্টা করুন।"
+        ? (error.message || "এই মুহূর্তে AI সেবায় সংযোগ করা যাচ্ছে না।")
         : "বার্তাটি পাঠানো যায়নি। SOPHIA সার্ভার চালু আছে কি না দেখে আবার চেষ্টা করুন।";
     addMessage(message, "ai");
     console.error("SOPHIA request failed:", error);
