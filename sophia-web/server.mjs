@@ -137,6 +137,40 @@ function createRateLimiter({limit = 20, windowMs = 60_000, now = Date.now} = {})
   };
 }
 
+async function verifyGoogleIdToken(idToken, clientId, fetchImpl) {
+  if (typeof idToken !== "string" || idToken.length > 5000 || !clientId) {
+    const error = new Error("A valid Google sign-in token is required.");
+    error.status = 401;
+    throw error;
+  }
+  const endpoint = new URL("https://oauth2.googleapis.com/tokeninfo");
+  endpoint.searchParams.set("id_token", idToken);
+  const response = await fetchImpl(endpoint, {method: "GET", signal: AbortSignal.timeout(10_000)});
+  if (!response.ok) {
+    const error = new Error("Google sign-in could not be verified. Please sign in again.");
+    error.status = 401;
+    throw error;
+  }
+  const claims = await response.json();
+  const expiry = Number(claims.exp);
+  if (claims.aud !== clientId ||
+      !["accounts.google.com", "https://accounts.google.com"].includes(claims.iss) ||
+      !Number.isFinite(expiry) || expiry <= Math.floor(Date.now() / 1000) ||
+      claims.email_verified !== "true" ||
+      typeof claims.sub !== "string" ||
+      typeof claims.email !== "string") {
+    const error = new Error("Google account verification failed. Please sign in again.");
+    error.status = 401;
+    throw error;
+  }
+  return {
+    sub: claims.sub,
+    email: claims.email,
+    name: typeof claims.name === "string" ? claims.name.slice(0, 100) : claims.email,
+    picture: typeof claims.picture === "string" ? claims.picture : ""
+  };
+}
+
 export function createServer({
   env = process.env,
   fetchImpl = globalThis.fetch,
@@ -147,6 +181,36 @@ export function createServer({
   return createHttpServer(async (request, response) => {
     const requestUrl = new URL(request.url, "http://localhost");
     const currentTime = now();
+
+    if (requestUrl.pathname === "/api/config") {
+      if (request.method !== "GET") {
+        response.setHeader("Allow", "GET");
+        return jsonResponse(response, 405, {error: {code: "method_not_allowed", message: "Use GET."}});
+      }
+      return jsonResponse(response, 200, {
+        googleClientId: env.GOOGLE_CLIENT_ID || "",
+        googleSignInEnabled: Boolean(env.GOOGLE_CLIENT_ID)
+      });
+    }
+
+    if (requestUrl.pathname === "/api/auth/verify") {
+      if (request.method !== "POST") {
+        response.setHeader("Allow", "POST");
+        return jsonResponse(response, 405, {error: {code: "method_not_allowed", message: "Use POST."}});
+      }
+      if (!env.GOOGLE_CLIENT_ID) {
+        return jsonResponse(response, 503, {error: {code: "google_sign_in_not_configured", message: "Google Sign-In is not configured yet."}});
+      }
+      try {
+        const body = await readJSON(request);
+        const user = await verifyGoogleIdToken(body.credential, env.GOOGLE_CLIENT_ID, fetchImpl);
+        return jsonResponse(response, 200, {user});
+      } catch (error) {
+        return jsonResponse(response, error.status || 401, {
+          error: {code: "google_sign_in_failed", message: error.message || "Google sign-in failed."}
+        });
+      }
+    }
 
     if (requestUrl.pathname === "/api/status") {
       if (request.method !== "GET") {
@@ -189,6 +253,17 @@ export function createServer({
       if (request.method !== "POST") {
         response.setHeader("Allow", "POST");
         return jsonResponse(response, 405, {error: {code: "method_not_allowed", message: "Use POST."}});
+      }
+      if (env.GOOGLE_CLIENT_ID) {
+        const authorization = request.headers.authorization || "";
+        const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+        try {
+          await verifyGoogleIdToken(token, env.GOOGLE_CLIENT_ID, fetchImpl);
+        } catch {
+          return jsonResponse(response, 401, {
+            error: {code: "authentication_required", message: "Please sign in with Google again to continue."}
+          });
+        }
       }
       const remoteAddress = request.socket.remoteAddress || "unknown";
       if (!allowRequest(remoteAddress)) {

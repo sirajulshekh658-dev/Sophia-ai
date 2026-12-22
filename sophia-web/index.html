@@ -9,9 +9,21 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body>
-    <main class="app-shell">
+    <section class="auth-gate" id="authGate" aria-labelledby="authTitle">
+      <div class="auth-card">
+        <div class="brand-mark auth-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <p class="auth-eyebrow">PERSONAL AI COMPANION</p>
+        <h1 id="authTitle">SOPHIA AI</h1>
+        <p class="auth-copy">আপনার Google অ্যাকাউন্ট দিয়ে নিরাপদে প্রবেশ করুন।</p>
+        <div id="googleSignInButton" class="google-signin-button"></div>
+        <p class="auth-message" id="authMessage" role="status">Google Sign-In প্রস্তুত হচ্ছে…</p>
+        <p class="auth-footnote">আপনার Google পাসওয়ার্ড SOPHIA-র সঙ্গে শেয়ার হয় না।</p>
+      </div>
+    </section>
+    <main class="app-shell" id="appShell" hidden>
       <aside class="sidebar" id="sidebar">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
@@ -44,7 +56,8 @@
           </button>
           <div class="profile">
             <div class="avatar">S</div>
-            <div class="profile-copy"><strong id="profileName">ব্যবহারকারী</strong><small>লোকাল অ্যাকাউন্ট</small></div>
+            <div class="profile-copy"><strong id="profileName">ব্যবহারকারী</strong><small id="profileEmail">Google অ্যাকাউন্ট</small></div>
+            <button class="signout-button" id="signOutButton" type="button">লগআউট</button>
           </div>
         </div>
       </aside>

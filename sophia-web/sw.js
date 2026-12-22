@@ -1,4 +1,4 @@
-const CACHE_NAME = "sophia-v2";
+const CACHE_NAME = "sophia-v3";
 const ASSETS = [
   "./",
   "./index.html",
