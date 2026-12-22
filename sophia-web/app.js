@@ -306,17 +306,86 @@ $("#voiceHeader").addEventListener("click", () => {
   $("#statusText").textContent = state.voice ? "ভয়েস উত্তর চালু আছে" : "সফিয়া অনলাইনে আছে";
 });
 
-      if (env.GOOGLE_CLIENT_ID) {
-        const authorization = request.headers.authorization || "";
-        const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-        try {
-          await verifyGoogleIdToken(token, env.GOOGLE_CLIENT_ID, fetchImpl);
-        } catch {
-          return jsonResponse(response, 401, {
-            error: {code: "authentication_required", message: "Please sign in with Google again to continue."}
-          });
-        }
-      }
+const authGate = $("#authGate");
+const appShell = $("#appShell");
+const authMessage = $("#authMessage");
+
+function showAuth(message) {
+  activeUser = null;
+  googleCredential = "";
+  sessionStorage.removeItem("sophia.googleCredential");
+  appShell.hidden = true;
+  authGate.hidden = false;
+  authMessage.textContent = message;
+}
+
+async function acceptGoogleCredential(credential) {
+  authMessage.textContent = "Google অ্যাকাউন্ট যাচাই করা হচ্ছে…";
+  try {
+    const response = await fetch("/api/auth/verify", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({credential})
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error?.message || "Google লগইন সম্পন্ন হয়নি।");
+    activeUser = result.user;
+    googleCredential = credential;
+    sessionStorage.setItem("sophia.googleCredential", credential);
+    loadUserState();
+    authGate.hidden = true;
+    appShell.hidden = false;
+    refreshServiceStatus();
+  } catch (error) {
+    showAuth(error.message || "Google দিয়ে লগইন করা যায়নি।");
+  }
+}
+
+window.handleGoogleSignIn = (response) => {
+  if (response?.credential) acceptGoogleCredential(response.credential);
+  else authMessage.textContent = "Google থেকে লগইন তথ্য পাওয়া যায়নি।";
+};
+
+$("#signOutButton").addEventListener("click", () => {
+  if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
+  showAuth("আপনি লগআউট করেছেন। আবার প্রবেশ করতে Google দিয়ে লগইন করুন।");
+});
+
+async function initializeGoogleSignIn() {
+  try {
+    const response = await fetch("/api/config", {cache: "no-store"});
+    const config = await response.json();
+    if (!config.googleSignInEnabled || !config.googleClientId) {
+      authMessage.textContent = "Google লগইন চালু করতে Render-এ GOOGLE_CLIENT_ID যোগ করতে হবে।";
+      return;
+    }
+    const waitForGoogle = () => new Promise((resolve, reject) => {
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (window.google?.accounts?.id) { clearInterval(timer); resolve(); }
+        else if (Date.now() - started > 12000) { clearInterval(timer); reject(new Error("Google Sign-In লোড হয়নি। পেজ রিফ্রেশ করুন।")); }
+      }, 100);
+    });
+    await waitForGoogle();
+    google.accounts.id.initialize({
+      client_id: config.googleClientId,
+      callback: window.handleGoogleSignIn,
+      auto_select: false
+    });
+    google.accounts.id.renderButton($("#googleSignInButton"), {
+      type: "standard", theme: "filled_black", size: "large",
+      text: "continue_with", shape: "pill",
+      width: Math.min(320, window.innerWidth - 72), logo_alignment: "left"
+    });
+    if (googleCredential) await acceptGoogleCredential(googleCredential);
+    else authMessage.textContent = "প্রবেশ করতে Google বোতাম চাপুন।";
+  } catch (error) {
+    authMessage.textContent = error.message || "Google লগইন প্রস্তুত করা যায়নি।";
+  }
+}
+
+initializeGoogleSignIn();
+
 let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
