@@ -1,19 +1,31 @@
 const $ = (selector) => document.querySelector(selector);
+let activeUser = null;
+let googleCredential = sessionStorage.getItem("sophia.googleCredential") || "";
 const storage = {
+  key(key) { return activeUser ? `sophia.user.${activeUser.sub}.${key}` : `sophia.anonymous.${key}`; },
   get(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+    try { return JSON.parse(localStorage.getItem(this.key(key))) ?? fallback; }
     catch { return fallback; }
   },
-  set(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+  set(key, value) { localStorage.setItem(this.key(key), JSON.stringify(value)); }
 };
-
-const state = {
-  messages: storage.get("sophia.messages", []),
-  tasks: storage.get("sophia.tasks", []),
-  memories: storage.get("sophia.memories", []),
-  name: storage.get("sophia.name", ""),
-  voice: storage.get("sophia.voice", false)
-};
+let state = {messages: [], tasks: [], memories: [], name: "", voice: false};
+function loadUserState() {
+  state = {
+    messages: storage.get("messages", []),
+    tasks: storage.get("tasks", []),
+    memories: storage.get("memories", []),
+    name: storage.get("name", activeUser.name || ""),
+    voice: storage.get("voice", false)
+  };
+  $("#profileName").textContent = state.name || activeUser.name || "ব্যবহারকারী";
+  $("#profileEmail").textContent = activeUser.email;
+  const avatar = document.querySelector(".avatar");
+  avatar.textContent = (state.name || activeUser.name || "S").slice(0, 1).toUpperCase();
+  renderHistory();
+  renderTasks();
+  renderMemory();
+}
 
 const els = {
   messages: $("#messages"), welcome: $("#welcome"), input: $("#messageInput"),
@@ -42,7 +54,7 @@ function addMessage(text, role) {
   return item;
 }
 
-function saveMessages() { storage.set("sophia.messages", state.messages); }
+function saveMessages() { storage.set("messages", state.messages); }
 
 function renderHistory() {
   els.messages.innerHTML = "";
@@ -74,7 +86,7 @@ async function sendMessage(text) {
       const memory = text.slice(rememberMatch[0].length).trim();
       if (memory && !state.memories.includes(memory)) {
         state.memories.push(memory);
-        storage.set("sophia.memories", state.memories);
+        storage.set("memories", state.memories);
         renderMemory();
       }
       const reply = memory ? `মনে রাখলাম: “${memory}”` : "কী মনে রাখতে হবে তা লিখুন।";
@@ -92,7 +104,7 @@ async function sendMessage(text) {
       ? await fetch(`/api/time?timeZone=${encodeURIComponent(timeZone)}&locale=${/[\u0980-\u09ff]/u.test(text) ? "bn" : "en"}`)
       : await fetch("/api/chat", {
         method: "POST",
-        headers: {"Content-Type": "application/json"},
+        headers: {"Content-Type": "application/json", ...(googleCredential ? {Authorization: `Bearer ${googleCredential}`} : {})},
         body: JSON.stringify({
           messages: state.messages.slice(-20).map(({text: content, role}) => ({
             role: role === "user" ? "user" : "assistant",
@@ -117,11 +129,13 @@ async function sendMessage(text) {
     if (state.voice) speak(reply);
   } catch (error) {
     typing.remove();
-    const message = error.code === "ai_not_configured"
-      ? "AI এখনো সেট আপ করা হয়নি। সার্ভারে OPENAI_API_KEY যোগ করে অ্যাপটি পুনরায় চালু করুন।"
-      : error.code === "ai_unavailable"
+    const message = error.code === "authentication_required"
+      ? "আপনার Google লগইনের মেয়াদ শেষ হয়েছে। আবার Google দিয়ে লগইন করুন।"
+      : error.code === "ai_not_configured"
+      ? "AI এখনো সেট আপ করা হয়নি। সার্ভারের API Key পরীক্ষা করুন।"
+        : error.code === "ai_unavailable"
         ? (error.message || "এই মুহূর্তে AI সেবায় সংযোগ করা যাচ্ছে না।")
-        : "বার্তাটি পাঠানো যায়নি। SOPHIA সার্ভার চালু আছে কি না দেখে আবার চেষ্টা করুন।";
+        : (error.message || "বার্তাটি পাঠানো যায়নি। আবার চেষ্টা করুন।");
     addMessage(message, "ai");
     console.error("SOPHIA request failed:", error);
   }
@@ -184,7 +198,7 @@ $("#quickActions").addEventListener("click", (event) => {
 
 $("#newChat").addEventListener("click", () => {
   state.messages = [];
-  storage.set("sophia.messages", []);
+  storage.set("messages", []);
   renderHistory();
   switchView("chat");
 });
@@ -207,7 +221,7 @@ $("#taskForm").addEventListener("submit", (event) => {
   const text = input.value.trim();
   if (!text) return;
   state.tasks.push({text, done:false});
-  storage.set("sophia.tasks", state.tasks);
+  storage.set("tasks", state.tasks);
   input.value = "";
   renderTasks();
 });
@@ -223,7 +237,7 @@ els.taskList.addEventListener("click", (event) => {
   } else {
     return;
   }
-  storage.set("sophia.tasks", state.tasks);
+  storage.set("tasks", state.tasks);
   renderTasks();
 });
 
@@ -233,7 +247,7 @@ $("#memoryForm").addEventListener("submit", (event) => {
   const text = input.value.trim();
   if (!text) return;
   state.memories.push(text);
-  storage.set("sophia.memories", state.memories);
+  storage.set("memories", state.memories);
   input.value = "";
   renderMemory();
 });
@@ -242,7 +256,7 @@ els.memoryList.addEventListener("click", (event) => {
   const remove = event.target.closest("[data-memory-delete]");
   if (!remove) return;
   state.memories.splice(Number(remove.dataset.memoryDelete), 1);
-  storage.set("sophia.memories", state.memories);
+  storage.set("memories", state.memories);
   renderMemory();
 });
 
@@ -255,9 +269,9 @@ $("#settingsButton").addEventListener("click", () => {
 $("#saveSettings").addEventListener("click", () => {
   state.name = $("#nameInput").value.trim();
   state.voice = $("#voiceToggle").checked;
-  storage.set("sophia.name", state.name);
-  storage.set("sophia.voice", state.voice);
-  $("#profileName").textContent = state.name || "ব্যবহারকারী";
+  storage.set("name", state.name);
+  storage.set("voice", state.voice);
+  $("#profileName").textContent = state.name || activeUser?.name || "ব্যবহারকারী";
 });
 
 $("#profileName").textContent = state.name || "ব্যবহারকারী";
@@ -288,10 +302,21 @@ function toggleVoiceInput() {
 $("#micButton").addEventListener("click", toggleVoiceInput);
 $("#voiceHeader").addEventListener("click", () => {
   state.voice = !state.voice;
-  storage.set("sophia.voice", state.voice);
+  storage.set("voice", state.voice);
   $("#statusText").textContent = state.voice ? "ভয়েস উত্তর চালু আছে" : "সফিয়া অনলাইনে আছে";
 });
 
+      if (env.GOOGLE_CLIENT_ID) {
+        const authorization = request.headers.authorization || "";
+        const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+        try {
+          await verifyGoogleIdToken(token, env.GOOGLE_CLIENT_ID, fetchImpl);
+        } catch {
+          return jsonResponse(response, 401, {
+            error: {code: "authentication_required", message: "Please sign in with Google again to continue."}
+          });
+        }
+      }
 let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
@@ -335,9 +360,7 @@ async function refreshServiceStatus() {
   }
 }
 
-renderHistory();
-renderTasks();
-renderMemory();
+// User-specific data is loaded only after Google account verification.
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
