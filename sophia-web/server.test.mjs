@@ -47,7 +47,8 @@ describe("SOPHIA backend", () => {
     assert.equal(response.status, 200);
     assert.equal(result.server, "online");
     assert.equal(result.aiConfigured, false);
-    assert.equal(result.model, "gpt-4o-mini");
+    assert.equal(result.provider, "none");
+    assert.equal(result.model, null);
     assert.doesNotMatch(JSON.stringify(result), /OPENAI_API_KEY/);
   });
 
@@ -102,6 +103,48 @@ describe("SOPHIA backend", () => {
       assert.match(providerRequest.body.messages[0].content, /current server time/i);
       assert.match(providerRequest.body.messages[0].content, /concise answers/);
       assert.equal(providerRequest.body.messages[1].content, "What is photosynthesis?");
+    } finally {
+      await new Promise(resolve => running.instance.close(resolve));
+    }
+  });
+
+  it("uses Gemini first and sends its key only to Google's backend endpoint", async () => {
+    let providerRequest;
+    const running = await startServer({
+      env: {GEMINI_API_KEY: "gemini-test-secret", GEMINI_MODEL: "gemini-test-model", GROQ_API_KEY: "unused-groq-key"},
+      fetchImpl: async (url, options) => {
+        providerRequest = {url, options, body: JSON.parse(options.body)};
+        return {
+          ok: true,
+          json: async () => ({candidates: [{content: {parts: [{text: "নমস্কার! আমি Sophia।"}]}}]})
+        };
+      }
+    });
+    try {
+      const status = await fetch(`${running.origin}/api/status`);
+      const statusBody = await status.json();
+      assert.equal(statusBody.provider, "gemini");
+      assert.equal(statusBody.model, "gemini-test-model");
+      const response = await fetch(`${running.origin}/api/chat`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          messages: [
+            {role: "user", content: "হ্যালো"},
+            {role: "assistant", content: "নমস্কার"},
+            {role: "user", content: "কেমন আছো?"}
+          ],
+          memories: ["বাংলায় উত্তর পছন্দ"]
+        })
+      });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).answer, "নমস্কার! আমি Sophia।");
+      assert.match(providerRequest.url, /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-test-model:generateContent/);
+      assert.match(providerRequest.url, /key=gemini-test-secret/);
+      assert.equal(providerRequest.options.headers.Authorization, undefined);
+      assert.match(providerRequest.body.systemInstruction.parts[0].text, /বাংলায় উত্তর পছন্দ/);
+      assert.deepEqual(providerRequest.body.contents.map(item => item.role), ["user", "model", "user"]);
+      assert.equal(providerRequest.body.contents[2].parts[0].text, "কেমন আছো?");
     } finally {
       await new Promise(resolve => running.instance.close(resolve));
     }
