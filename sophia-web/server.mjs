@@ -155,9 +155,9 @@ export function createServer({
       }
       return jsonResponse(response, 200, {
         server: "online",
-        aiConfigured: Boolean(env.GROQ_API_KEY || env.OPENAI_API_KEY),
-        provider: env.GROQ_API_KEY ? "groq" : "openai",
-        model: env.GROQ_API_KEY ? (env.GROQ_MODEL || "openai/gpt-oss-20b") : (env.OPENAI_MODEL || "gpt-4o-mini")
+        aiConfigured: Boolean(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENAI_API_KEY),
+        provider: env.GEMINI_API_KEY ? "gemini" : env.GROQ_API_KEY ? "groq" : env.OPENAI_API_KEY ? "openai" : "none",
+        model: env.GEMINI_API_KEY ? (env.GEMINI_MODEL || "gemini-2.5-flash") : env.GROQ_API_KEY ? (env.GROQ_MODEL || "openai/gpt-oss-20b") : env.OPENAI_API_KEY ? (env.OPENAI_MODEL || "gpt-4o-mini") : null
       });
     }
 
@@ -196,14 +196,15 @@ export function createServer({
           error: {code: "rate_limited", message: "Too many requests. Please wait a minute and try again."}
         });
       }
-      const providerKey = env.GROQ_API_KEY || env.OPENAI_API_KEY;
-      const providerBaseUrl = env.GROQ_API_KEY ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1";
-      const providerModel = env.GROQ_API_KEY ? (env.GROQ_MODEL || "openai/gpt-oss-20b") : (env.OPENAI_MODEL || "gpt-4o-mini");
+      const provider = env.GEMINI_API_KEY ? "gemini" : env.GROQ_API_KEY ? "groq" : env.OPENAI_API_KEY ? "openai" : null;
+      const providerKey = provider === "gemini" ? env.GEMINI_API_KEY : provider === "groq" ? env.GROQ_API_KEY : env.OPENAI_API_KEY;
+      const providerBaseUrl = provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1";
+      const providerModel = provider === "gemini" ? (env.GEMINI_MODEL || "gemini-2.5-flash") : provider === "groq" ? (env.GROQ_MODEL || "openai/gpt-oss-20b") : (env.OPENAI_MODEL || "gpt-4o-mini");
       if (!providerKey) {
         return jsonResponse(response, 503, {
           error: {
             code: "ai_not_configured",
-            message: "AI is not configured. Set OPENAI_API_KEY on the server."
+            message: "AI is not configured. Set GEMINI_API_KEY in the server environment."
           }
         });
       }
@@ -227,21 +228,33 @@ export function createServer({
       }
 
       try {
-        const upstream = await fetchImpl(`${providerBaseUrl}/chat/completions`, {
+        const requestUrl = provider === "gemini"
+          ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(providerModel)}:generateContent?key=${encodeURIComponent(providerKey)}`
+          : `${providerBaseUrl}/chat/completions`;
+        const requestBody = provider === "gemini"
+          ? {
+              systemInstruction: {parts: [{text: makeSystemPrompt(body, currentTime)}]},
+              contents: body.messages.map(message => ({
+                role: message.role === "assistant" ? "model" : "user",
+                parts: [{text: message.content}]
+              })),
+              generationConfig: {temperature: 0.7, maxOutputTokens: 1200}
+            }
+          : {
+              model: providerModel,
+              messages: [
+                {role: "system", content: makeSystemPrompt(body, currentTime)},
+                ...body.messages
+              ],
+              temperature: 0.7,
+              max_tokens: 1200
+            };
+        const headers = {"Content-Type": "application/json"};
+        if (provider !== "gemini") headers.Authorization = `Bearer ${providerKey}`;
+        const upstream = await fetchImpl(requestUrl, {
           method: "POST",
-          headers: {
-            "Authorization": `Bearer ${env.OPENAI_API_KEY}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: providerModel,
-            messages: [
-              {role: "system", content: makeSystemPrompt(body, currentTime)},
-              ...body.messages
-            ],
-            temperature: 0.7,
-            max_tokens: 1200
-          }),
+          headers,
+          body: JSON.stringify(requestBody),
           signal: AbortSignal.timeout(30_000)
         });
         if (!upstream.ok) {
@@ -251,19 +264,19 @@ export function createServer({
             providerMessage = providerError?.error?.message || providerMessage;
           } catch {}
           console.error(`AI provider returned HTTP ${upstream.status}: ${providerMessage}`);
-          const publicHint = upstream.status === 401
-            ? "API key is invalid or revoked. Check OPENAI_API_KEY in Render."
+          const publicHint = upstream.status === 401 || upstream.status === 403
+            ? `The ${provider} API key or project does not have permission to use this model. Check the provider key in Render.`
             : upstream.status === 429
-              ? "OpenAI quota or billing limit reached. Check API billing and usage limits."
-              : upstream.status === 403
-                ? "The API project or key does not have permission to use this model."
-                : "OpenAI rejected the request. Check Render logs for the provider message.";
+              ? `${provider} usage limit reached. Check the provider quota and try again later.`
+              : `${provider} rejected the request. Check Render logs for details.`;
           return jsonResponse(response, 503, {
             error: {code: "ai_unavailable", message: publicHint, providerStatus: upstream.status}
           });
         }
         const result = await upstream.json();
-        const answer = result.choices?.[0]?.message?.content;
+        const answer = provider === "gemini"
+          ? result.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("")
+          : result.choices?.[0]?.message?.content;
         if (typeof answer !== "string" || !answer.trim()) {
           console.error("AI provider returned an empty response.");
           return jsonResponse(response, 503, {
@@ -320,8 +333,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.env.PORT || 4173);
   server.listen(port, "0.0.0.0", () => {
     console.log(`SOPHIA listening on http://0.0.0.0:${port}`);
-    if (!process.env.OPENAI_API_KEY) {
-      console.warn("AI is not configured. Set OPENAI_API_KEY in the server environment.");
+    if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY && !process.env.OPENAI_API_KEY) {
+      console.warn("AI is not configured. Set GEMINI_API_KEY in the server environment.");
     }
   });
 }
