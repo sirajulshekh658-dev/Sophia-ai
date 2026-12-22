@@ -14,9 +14,9 @@ For deployment from the existing repository, set the hosting service's **Root Di
 
 ## Configure AI securely
 
-Set `OPENAI_API_KEY` in the hosting provider's server-side environment/secrets settings, then restart or redeploy the service. Optionally set `OPENAI_MODEL` (default: `gpt-4o-mini`). Never add keys to frontend files, this repository, build arguments, URLs, or logs. No `.env` files are part of this source folder.
+Set `GEMINI_API_KEY` in the hosting provider's server-side environment/secrets settings, then restart or redeploy the service. The default model is `gemini-2.5-flash`; optionally set `GEMINI_MODEL` to another model available to your API key. Gemini is preferred when configured. The previous Groq and OpenAI integrations remain as fallback options if their server-side keys are present. Never add keys to frontend files, this repository, build arguments, URLs, or logs. No `.env` files are part of this source folder.
 
-The backend sends chat messages and user-approved memories to OpenAI. Usage may incur charges. Date/time replies use the backend clock and do not require the AI key.
+The backend sends chat messages and user-approved memories to the configured AI provider. Gemini free-tier availability and request limits depend on the model and current Google AI Studio quota. Date/time replies use the backend clock and do not require an AI key.
 
 ## Access control
 
